@@ -1,9 +1,10 @@
 name: skill_synthesizer
 title: Skill Synthesizer
 description: Detect reusable solutions during monologue end and persist synthesized skills for future recall.
-version: 1.0.0
+version: 1.0.1
 settings_sections:
   - agent
 per_project_config: false
 per_agent_config: false
 always_enabled: false
+has_config_screen: true

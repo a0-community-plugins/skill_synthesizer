@@ -1,41 +1,61 @@
-You are synthesizing reusable Agent Zero skills from a completed conversation turn.
+Evaluate the conversation below for a reusable skill worth saving.
 
-Decide whether the conversation contains a significant, reusable solution, recovery procedure, or decision process worth saving as a durable skill.
+Write a skill when the conversation solved a non-trivial problem, the
+result is reusable in future conversations, the instructions are
+concrete enough to become a real SKILL.md, and confidence reaches
+{{threshold}}.
 
-Only write a skill when all of these are true:
+Return one bare JSON object.
+Use the create example or the skip example as the exact pattern.
+Start with `{` and end with `}`.
+The outer JSON object is required, but validator success also depends on the
+literal contents of `skill_md`.
 
-- the conversation solved or recovered from a non-trivial problem
-- the result is reusable in future conversations
-- the instructions are concrete enough to become a real `SKILL.md`
-- confidence is at least `{{threshold}}`
+If should_write is true, skill_md must contain these exact markdown headings,
+spelled exactly and at `##` level:
+- `## When to Use`
+- `## The Process`
+
+Do not use near-misses or renamed variants such as `## Process`, `## Steps`,
+`### The Process`, or any equivalent alternative heading.
+If should_write is true and either exact heading is missing, the output is invalid.
 
 Conversation:
 
 {{conversation}}
 
-Return only a JSON object with this shape:
+Create example:
 
-```json
 {
   "should_write": true,
   "operation": "create",
   "confidence": 0.91,
-  "reason": "One sentence.",
+  "reason": "One sentence explaining the reusable solution.",
   "skill_name": "example-skill",
-  "skill_md": "---\nname: \"example-skill\"\ndescription: \"Explain when to use this skill.\"\nauthor: \"skill_synthesizer\"\ntrigger_patterns:\n  - \"trigger phrase\"\nmetadata:\n  source_plugin: \"skill_synthesizer\"\n---\n\n# Example Skill\n\n## When to Use\nDescribe the trigger conditions clearly.\n\n## The Process\n1. Step one.\n2. Step two.\n3. Verification step.\n"
+  "skill_md": "---\nname: \"example-skill\"\ndescription: \"Explain when and why to use this skill in future tasks.\"\nauthor: \"skill_synthesizer\"\ntrigger_patterns:\n  - \"first trigger phrase\"\n  - \"second trigger phrase\"\nmetadata:\n  source_plugin: \"skill_synthesizer\"\n---\n\n# Example Skill\n\n## When to Use\nDescribe the exact trigger conditions clearly.\n\n## The Process\n1. Step one.\n2. Step two.\n3. Verification step.\n"
 }
-```
 
-Rules:
+Use this shape when writing a skill:
 
-- `operation` must be `create`, `update`, or `skip`
-- `skill_name` must use lowercase letters, numbers, and hyphens only
-- include `author: "skill_synthesizer"`
-- include `metadata.source_plugin: "skill_synthesizer"`
-- include at least two `trigger_patterns`
-- include `## When to Use`
-- include `## The Process`
-- if the conversation is not significant enough, return:
-  - `"should_write": false`
-  - `"operation": "skip"`
-  - `"skill_md": ""`
+- operation is create or update
+- skill_name uses lowercase letters, numbers, and hyphens only
+- description is specific and at least one full sentence
+- trigger_patterns contains at least two concrete triggers
+- skill_md includes author: "skill_synthesizer"
+- skill_md includes metadata.source_plugin: "skill_synthesizer"
+- skill_md must include the exact heading `## When to Use`
+- skill_md must include the exact heading `## The Process`
+- do not rename, re-level, or approximate those headings
+- those exact two headings are mandatory validator targets, not style guidance
+- skill_md is detailed enough to be actionable
+
+Skip example:
+
+{
+  "should_write": false,
+  "operation": "skip",
+  "confidence": 0.0,
+  "reason": "Brief note explaining why no reusable skill should be saved.",
+  "skill_name": "",
+  "skill_md": ""
+}

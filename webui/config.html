@@ -1,0 +1,172 @@
+<html>
+<head>
+    <title>Skill Synthesizer</title>
+    <style>
+        .modal-header-icons {
+            display: inline-flex;
+            gap: 0.5rem;
+            margin-left: 0.75rem;
+            vertical-align: middle;
+        }
+        .modal-header-icon-link {
+            color: var(--color-text);
+            opacity: 0.7;
+            transition: opacity 0.15s ease;
+        }
+        .modal-header-icon-link:hover {
+            opacity: 1;
+        }
+        .modal-header-icon-link .material-symbols-outlined {
+            font-size: 1.2rem;
+        }
+        .modal-header-icon-link svg {
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <div x-data x-init="$nextTick(() => {
+        const modal = $el.closest('.modal');
+        if (!modal) return;
+        const titleEl = modal.querySelector('.modal-title');
+        if (!titleEl || titleEl.querySelector('.modal-header-icons')) return;
+        titleEl.textContent = 'Skill Synthesizer Plugin Settings';
+    })">
+        <template x-if="$store.pluginSettingsPrototype && $store.pluginSettingsPrototype.settings">
+            <div>
+                <div class="section-title">Skill Synthesizer</div>
+                <div class="section-description">
+                    Detects reusable solutions at the end of an agent monologue and
+                    persists them as synthesized skills for future recall. Configure
+                    the gating rules and the LLM used for synthesis below.
+                </div>
+
+                <div class="field">
+                    <div class="field-label">
+                        <div class="field-title">Enabled</div>
+                        <div class="field-description">
+                            Master toggle. When disabled, the monologue_end extension
+                            is a no-op and no skills are synthesized.
+                        </div>
+                    </div>
+                    <div class="field-control">
+                        <label class="toggle">
+                            <input type="checkbox" x-model="config.enabled" />
+                            <span class="toggler"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <div class="field-label">
+                        <div class="field-title">Minimum Solution Confidence</div>
+                        <div class="field-description">
+                            Minimum confidence score (0.0–1.0) the synthesis LLM must
+                            return before a skill is persisted. Lower values create
+                            more skills but may include weaker patterns.
+                        </div>
+                    </div>
+                    <div class="field-control">
+                        <input type="range" min="0" max="1" step="0.05"
+                               x-model.number="config.min_solution_confidence" />
+                        <span class="range-value"
+                              x-text="config.min_solution_confidence"></span>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <div class="field-label">
+                        <div class="field-title">Max Skills Per Session</div>
+                        <div class="field-description">
+                            Hard cap on synthesized skills per agent context. Prevents
+                            runaway skill creation in long conversations.
+                        </div>
+                    </div>
+                    <div class="field-control">
+                        <input type="number" min="0" max="100" step="1"
+                               x-model.number="config.max_skills_per_session" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <div class="field-label">
+                        <div class="field-title">Cooldown Turns</div>
+                        <div class="field-description">
+                            Number of monologue turns to wait between synthesis attempts.
+                            Higher values reduce LLM cost; lower values capture skills sooner.
+                        </div>
+                    </div>
+                    <div class="field-control">
+                        <input type="number" min="0" max="50" step="1"
+                               x-model.number="config.cooldown_turns" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <div class="field-label">
+                        <div class="field-title">Skip If Existing Non-Plugin Skill</div>
+                        <div class="field-description">
+                            When enabled, skip synthesis if a skill with a matching name
+                            already exists outside this plugin (e.g. hand-authored skills).
+                            Prevents the plugin from clobbering curated content.
+                        </div>
+                    </div>
+                    <div class="field-control">
+                        <label class="toggle">
+                            <input type="checkbox"
+                                   x-model="config.skip_if_existing_non_plugin_skill" />
+                            <span class="toggler"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <div class="field-label">
+                        <div class="field-title">Minimum Conversation Characters</div>
+                        <div class="field-description">
+                            Minimum size of the conversation transcript (in characters)
+                            before synthesis is attempted. Avoids spending LLM calls on
+                            short, unproductive monologues.
+                        </div>
+                    </div>
+                    <div class="field-control">
+                        <input type="number" min="0" max="100000" step="50"
+                               x-model.number="config.min_conversation_chars" />
+                    </div>
+                </div>
+
+                <div class="section-title" style="margin-top: 24px;">Synthesis Model</div>
+                <div class="section-description">
+                    Optional override for the LLM used during skill synthesis.
+                    Leave empty to use the active utility model
+                    (Settings → Agent → Utility Model).
+                </div>
+
+                <div class="field">
+                    <div class="field-label">
+                        <div class="field-title">Synthesis Model Name</div>
+                        <div class="field-description">
+                            <strong>Format:</strong> bare model name string (e.g.
+                            <code>gpt-4o-mini</code>, <code>claude-3-5-haiku-20241022</code>,
+                            <code>llama-3.1-70b-versatile</code>).<br>
+                            The provider, API base, and credentials are inherited from
+                            the active utility model — only the <code>name</code> field is
+                            overridden. To change provider, configure the utility model in
+                            the main Agent settings.<br>
+                            <strong>Empty (default):</strong> use the utility model unchanged.
+                            On any error, the call falls back to the utility model.
+                        </div>
+                    </div>
+                    <div class="field-control">
+                        <input type="text"
+                               x-model="config.synthesis_model"
+                               placeholder="(use utility model)" />
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+</body>
+
+</html>

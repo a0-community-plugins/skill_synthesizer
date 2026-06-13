@@ -31,3 +31,25 @@ Skill Synthesizer is a custom Agent Zero plugin that watches completed root-agen
 - `synthesis_model`
 
 If `synthesis_model` is empty, the active utility model is used. If it is set, the plugin attempts to rebuild the utility model with the same provider and the overridden model name.
+
+## Lockfile / Pause Mechanism
+
+To temporarily disable synthesis during skill curation or consolidation work, create a global lockfile:
+
+```bash
+touch /a0/usr/skills/.synth-lockfile
+```
+
+When the lockfile exists, the plugin will exit early on every `monologue_end` event with a log message:
+
+```
+Skill synthesizer paused: Lockfile present: /a0/usr/skills/.synth-lockfile
+```
+
+To re-enable synthesis, simply delete the lockfile:
+
+```bash
+rm /a0/usr/skills/.synth-lockfile
+```
+
+The lockfile is global (not per-project). Consolidation skills like `skill-repository-consolidation-audit` should create this lockfile at session start and remove it at completion.

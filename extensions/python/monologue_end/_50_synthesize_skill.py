@@ -26,7 +26,6 @@ CTX_KEY_LAST_TURN = "skill_synthesizer_last_turn"
 CTX_KEY_LAST_DIGEST = "skill_synthesizer_last_digest"
 
 NAME_RE = re.compile(r"^[a-z0-9-]+$")
-JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 SIGNIFICANCE_TERMS = (
     "fix",
@@ -171,6 +170,60 @@ def normalize_skill_name(value: str) -> str:
     return normalized
 
 
+def normalize_heading_text(value: str) -> str:
+    normalized = re.sub(r"[^a-z0-9]+", " ", (value or "").strip().lower())
+    return re.sub(r"\s+", " ", normalized).strip()
+
+
+def extract_normalized_headings(body: str, limit: int = 12) -> list[str]:
+    headings: list[str] = []
+    for match in re.finditer(r"(?m)^\s{0,3}#{1,6}\s+(.+?)\s*$", body or ""):
+        normalized = normalize_heading_text(match.group(1))
+        if normalized:
+            headings.append(normalized)
+        if len(headings) >= limit:
+            break
+    return headings
+
+
+def build_body_preview(body: str, max_chars: int = 300) -> str:
+    text = (body or "").strip()
+    if not text:
+        return "<empty body>"
+
+    heading_match = re.search(r"(?m)^\s{0,3}#{1,6}\s+", text)
+    start = heading_match.start() if heading_match else 0
+    snippet = text[start : start + max_chars]
+    snippet = snippet.replace("\r", "")
+    snippet = re.sub(r"\n{3,}", "\n\n", snippet)
+    if start > 0:
+        snippet = "…" + snippet
+    if start + max_chars < len(text):
+        snippet = snippet.rstrip() + "…"
+    return snippet
+
+
+def format_validation_diagnostics(skill_md: str, issues: list[str]) -> str:
+    compact_issues = "; ".join(issues)
+    if not issues:
+        return compact_issues
+
+    _frontmatter, body = split_frontmatter(skill_md)
+    missing_section_issues = [
+        issue for issue in issues if "must include exact heading" in issue
+    ]
+    if not missing_section_issues:
+        return compact_issues
+
+    headings = extract_normalized_headings(body)
+    headings_text = ", ".join(headings) if headings else "<none>"
+    preview = build_body_preview(body)
+    return (
+        f"{compact_issues}; detected normalized headings: [{headings_text}]; "
+        f"body preview: {preview}"
+    )
+
+
 def extract_triggers(frontmatter: dict[str, Any]) -> list[str]:
     triggers = frontmatter.get("trigger_patterns") or frontmatter.get("triggers") or []
     if isinstance(triggers, str):
@@ -225,9 +278,9 @@ def validate_generated_skill_markdown(skill_md: str, skills_base_dir: Path) -> l
 
         lowered_body = body.lower()
         if "## when to use" not in lowered_body:
-            issues.append("Generated skill body must include a 'When to Use' section")
+            issues.append("Generated skill body must include exact heading '## When to Use'")
         if "## the process" not in lowered_body:
-            issues.append("Generated skill body must include a 'The Process' section")
+            issues.append("Generated skill body must include exact heading '## The Process'")
         if len(body.strip()) < 120:
             issues.append("Generated skill body is too short to be actionable")
     finally:
@@ -308,23 +361,40 @@ def parse_synthesis_response(raw_text: str) -> dict[str, Any] | None:
     text = (raw_text or "").strip()
     if not text:
         return None
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text).strip()
-
+    text = re.sub(r"```(?:json)?\s*|\s*```", "", text, flags=re.IGNORECASE).strip()
     try:
         parsed = json.loads(text)
-        return parsed if isinstance(parsed, dict) else None
+        if isinstance(parsed, dict):
+            return parsed
     except Exception:
-        match = JSON_BLOCK_RE.search(text)
-        if not match:
-            return None
+        pass
+
+    candidates: list[str] = []
+    starts: list[int] = []
+    in_string = escape = False
+    for i, ch in enumerate(text):
+        if in_string:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            starts.append(i)
+        elif ch == "}" and starts:
+            candidates.append(text[starts.pop() : i + 1].strip())
+    for candidate in sorted((c for c in candidates if c), key=len, reverse=True):
         try:
-            parsed = json.loads(match.group(0))
-            return parsed if isinstance(parsed, dict) else None
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict):
+                return parsed
         except Exception:
-            return None
-
-
+            pass
+    return None
 async def call_synthesis_model(agent, prompt: str, config: dict[str, Any]) -> str:
     override_name = str(config.get("synthesis_model") or "").strip()
     if not override_name:
@@ -402,6 +472,15 @@ class SynthesizeSkill(Extension):
         if not config.get("enabled", True):
             return
 
+        # Lockout: skip synthesis if a global lockfile exists. Used during
+        # consolidation work to prevent races between human curation and
+        # autonomous synthesis. Touch /a0/usr/skills/.synth-lockfile to pause.
+        lockfile = Path("/a0/usr/skills/.synth-lockfile")
+        if lockfile.exists():
+            log_info(agent, "Skill synthesizer paused", f"Lockfile present: {lockfile}")
+            return
+
+
         data = getattr(context, "data", None)
         if not isinstance(data, dict):
             return
@@ -465,7 +544,11 @@ class SynthesizeSkill(Extension):
         base_dir = runtime_get_skills_base_dir()
         issues = validate_generated_skill_markdown(skill_md, base_dir)
         if issues:
-            log_warning(agent, "Skill synthesizer validation failure", "; ".join(issues))
+            log_warning(
+                agent,
+                "Skill synthesizer validation failure",
+                format_validation_diagnostics(skill_md, issues),
+            )
             return
 
         roots = runtime_get_skill_roots(agent)
